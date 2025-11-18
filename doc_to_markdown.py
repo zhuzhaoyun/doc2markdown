@@ -77,19 +77,48 @@ def table_to_markdown(table):
     """将 Word 表格转换为 Markdown 表格"""
     markdown_rows = []
     
+    if not table.rows:
+        return ''
+    
     # 处理表头
     header_row = table.rows[0]
-    headers = [cell.text.strip().replace('\n', ' ') for cell in header_row.cells]
+    headers = []
+    for cell in header_row.cells:
+        # 处理单元格文本，替换换行符和多余空格
+        cell_text = cell.text.strip().replace('\r\n', ' ').replace('\n', ' ').replace('\r', ' ')
+        cell_text = ' '.join(cell_text.split())  # 合并多个连续空格
+        headers.append(cell_text)
+    
+    # 确定表格的最大列数（处理合并单元格的情况）
+    max_cols = len(headers)
+    for row in table.rows:
+        if len(row.cells) > max_cols:
+            max_cols = len(row.cells)
+    
+    # 确保表头列数与最大列数一致
+    while len(headers) < max_cols:
+        headers.append('')
+    
+    # 生成表头行
     markdown_rows.append('| ' + ' | '.join(headers) + ' |')
-    markdown_rows.append('| ' + ' | '.join(['---'] * len(headers)) + ' |')
+    markdown_rows.append('| ' + ' | '.join(['---'] * max_cols) + ' |')
     
     # 处理数据行
     for row in table.rows[1:]:
-        cells = [cell.text.strip().replace('\n', ' ') for cell in row.cells]
-        # 确保列数一致
-        while len(cells) < len(headers):
+        cells = []
+        for cell in row.cells:
+            # 处理单元格文本
+            cell_text = cell.text.strip().replace('\r\n', ' ').replace('\n', ' ').replace('\r', ' ')
+            cell_text = ' '.join(cell_text.split())  # 合并多个连续空格
+            cells.append(cell_text)
+        
+        # 确保列数与最大列数一致
+        while len(cells) < max_cols:
             cells.append('')
-        markdown_rows.append('| ' + ' | '.join(cells[:len(headers)]) + ' |')
+        
+        # 只取最大列数的单元格
+        cells = cells[:max_cols]
+        markdown_rows.append('| ' + ' | '.join(cells) + ' |')
     
     return '\n'.join(markdown_rows)
 
@@ -106,6 +135,7 @@ def convert_docx_to_markdown(docx_path, output_path=None):
         return False
     
     markdown_lines = []
+    prev_was_table = False  # 跟踪前一个元素是否是表格
     
     # 按照文档中的顺序处理所有元素（段落和表格）
     # 使用 element.body 来保持正确的顺序
@@ -120,20 +150,35 @@ def convert_docx_to_markdown(docx_path, output_path=None):
                     break
             
             if para is not None:
-                text = para.text.strip()
+                # 获取段落文本，保留原始换行结构
+                text = para.text
+                
+                # 处理段落内的换行符：将段落内的换行符替换为空格，但保持段落之间的独立
+                # 这样确保每个 Word 段落对应 markdown 中的一行
+                text = text.replace('\r\n', ' ').replace('\n', ' ').replace('\r', ' ')
+                text = ' '.join(text.split())  # 合并多个连续空格为单个空格
+                text = text.strip()
                 
                 # 跳过空段落
                 if not text:
-                    markdown_lines.append('')
+                    # 如果前一个元素是表格，跳过空段落，不添加 <br>
+                    if prev_was_table:
+                        prev_was_table = False  # 重置标志
+                        continue
+                    # 其他空段落也添加 <br> 以保持换行
+                    markdown_lines.append('<br>')
                 else:
+                    prev_was_table = False  # 重置标志
                     # 检查是否是标题样式
                     if para.style.name.startswith('Heading'):
                         # 提取标题级别
                         heading_num = para.style.name.replace('Heading ', '')
                         try:
                             level = int(heading_num)
+                            # 标题后不添加 <br>
                             markdown_lines.append('#' * level + ' ' + text)
                         except:
+                            # 标题后不添加 <br>
                             markdown_lines.append('## ' + text)
                     else:
                         # 检查是否匹配序号模式（只处理一级、二级）
@@ -145,18 +190,18 @@ def convert_docx_to_markdown(docx_path, output_path=None):
                                 title_part = parts[0].strip()
                                 content_part = parts[1].strip() if len(parts) > 1 else ''
                                 
-                                # 标题行
+                                # 标题行，标题后不添加 <br>
                                 markdown_lines.append('#' * heading_level + ' ' + title_part + '：')
                                 
                                 # 内容行（如果有内容）
                                 if content_part:
-                                    markdown_lines.append(content_part)
+                                    markdown_lines.append(content_part + ' <br>')
                             else:
-                                # 不包含"："，正常处理
+                                # 不包含"："，正常处理，标题后不添加 <br>
                                 markdown_lines.append('#' * heading_level + ' ' + text)
                         else:
-                            # 普通段落
-                            markdown_lines.append(text)
+                            # 普通段落，保持独立行，末尾添加 <br>
+                            markdown_lines.append(text + ' <br>')
         
         # 处理表格
         elif isinstance(element, CT_Tbl):
@@ -171,6 +216,7 @@ def convert_docx_to_markdown(docx_path, output_path=None):
                 markdown_lines.append('')  # 表格前空行
                 markdown_lines.append(table_to_markdown(table))
                 markdown_lines.append('')  # 表格后空行
+                prev_was_table = True  # 标记前一个元素是表格
     
     # 写入文件
     if output_path is None:
