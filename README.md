@@ -1,5 +1,7 @@
 # doc2markdown
 
+[English](README.md) | [中文](README_CN.md)
+
 A Python tool to convert Word documents (.doc and .docx) to Markdown format.
 
 ## Features
@@ -15,8 +17,8 @@ A Python tool to convert Word documents (.doc and .docx) to Markdown format.
 ### Using Conda (Recommended)
 
 ```bash
-# 1. Create a new conda environment (Python 3.8+)
-conda create -n doc2md python=3.8
+# 1. Create a new conda environment (Python 3.10+)
+conda create -n doc2md python=3.10
 
 # 2. Activate the environment
 conda activate doc2md

@@ -1,5 +1,7 @@
 # doc2markdown
 
+[English](README.md) | [中文](README_CN.md)
+
 DOC/DOCX 转 Markdown 工具
 
 这是一个 Python 脚本，可以将 Word 文档（.doc 和 .docx）转换为 Markdown 格式。
@@ -17,8 +19,8 @@ DOC/DOCX 转 Markdown 工具
 ### 使用 Conda 创建独立环境（推荐）
 
 ```bash
-# 1. 创建新的 conda 环境（Python 3.8+）
-conda create -n doc2md python=3.8
+# 1. 创建新的 conda 环境（Python 3.10+）
+conda create -n doc2md python=3.10
 
 # 2. 激活环境
 conda activate doc2md
