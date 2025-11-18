@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-DOC/DOCX 转 Markdown 脚本
+doc2markdown - DOC/DOCX 转 Markdown 工具
 支持表格转换和标题层级识别
 """
 
@@ -270,9 +270,9 @@ def convert_doc_to_docx(doc_path):
 def main():
     """主函数"""
     if len(sys.argv) < 2:
-        print("用法: python doc_to_markdown.py <输入文件> [输出文件]")
-        print("示例: python doc_to_markdown.py 设计说明示例.doc")
-        print("示例: python doc_to_markdown.py 设计说明示例.doc output.md")
+        print("用法: python doc2markdown.py <输入文件> [输出文件]")
+        print("示例: python doc2markdown.py 设计说明示例.doc")
+        print("示例: python doc2markdown.py 设计说明示例.doc output.md")
         sys.exit(1)
     
     input_path = sys.argv[1]
