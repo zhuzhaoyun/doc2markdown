@@ -9,16 +9,25 @@ import re
 import sys
 import os
 from pathlib import Path
+import base64
+from io import BytesIO
 
 try:
     from docx import Document
     from docx.shared import Inches
     from docx.oxml.text.paragraph import CT_P
     from docx.oxml.table import CT_Tbl
+    from docx.oxml.ns import qn
 except ImportError:
     print("错误: 请先安装 python-docx 库")
     print("安装命令: pip install python-docx")
     sys.exit(1)
+
+try:
+    from PIL import Image
+except ImportError:
+    print("警告: 未安装 Pillow 库，图片转换功能可能受限")
+    print("安装命令: pip install Pillow")
 
 
 def detect_heading_level(text):
@@ -73,6 +82,51 @@ def detect_heading_level(text):
     return None
 
 
+def extract_images_from_paragraph(para, doc, image_folder, image_counter):
+    """
+    从段落中提取图片并保存
+    返回: (markdown_text, new_image_counter)
+    """
+    images_markdown = []
+    
+    # 遍历段落中的所有run
+    for run in para.runs:
+        # 检查run中是否有图片
+        if hasattr(run, '_element'):
+            for drawing in run._element.findall('.//'+qn('w:drawing')):
+                # 尝试获取图片的关系ID
+                blip_elements = drawing.findall('.//'+qn('a:blip'))
+                for blip in blip_elements:
+                    rId = blip.get(qn('r:embed'))
+                    if rId:
+                        try:
+                            # 获取图片数据
+                            image_part = doc.part.related_parts[rId]
+                            image_bytes = image_part.blob
+                            
+                            # 确定图片格式
+                            image_ext = image_part.content_type.split('/')[-1]
+                            if image_ext == 'jpeg':
+                                image_ext = 'jpg'
+                            
+                            # 生成图片文件名
+                            image_filename = f"image_{image_counter:03d}.{image_ext}"
+                            image_path = os.path.join(image_folder, image_filename)
+                            
+                            # 保存图片
+                            with open(image_path, 'wb') as img_file:
+                                img_file.write(image_bytes)
+                            
+                            # 生成Markdown图片引用
+                            images_markdown.append(f"![图片{image_counter}]({os.path.basename(image_folder)}/{image_filename})")
+                            image_counter += 1
+                            
+                        except Exception as e:
+                            print(f"警告: 无法提取图片 {rId}: {str(e)}")
+    
+    return images_markdown, image_counter
+
+
 def table_to_markdown(table):
     """将 Word 表格转换为 Markdown 表格"""
     markdown_rows = []
@@ -123,9 +177,13 @@ def table_to_markdown(table):
     return '\n'.join(markdown_rows)
 
 
-def convert_docx_to_markdown(docx_path, output_path=None):
+def convert_docx_to_markdown(docx_path, output_path=None, extract_images=True):
     """
     将 DOCX 文件转换为 Markdown
+    参数:
+        docx_path: 输入的DOCX文件路径
+        output_path: 输出的Markdown文件路径
+        extract_images: 是否提取图片（默认True）
     """
     try:
         doc = Document(docx_path)
@@ -133,6 +191,18 @@ def convert_docx_to_markdown(docx_path, output_path=None):
         print(f"错误: 无法打开文件 {docx_path}")
         print(f"详细信息: {str(e)}")
         return False
+    
+    # 创建图片文件夹
+    image_folder = None
+    image_counter = 1
+    if extract_images:
+        if output_path is None:
+            output_path = str(Path(docx_path).with_suffix('.md'))
+        # 图片文件夹名称为 markdown文件名_images
+        image_folder_name = Path(output_path).stem + "_images"
+        image_folder = os.path.join(os.path.dirname(output_path) or '.', image_folder_name)
+        if not os.path.exists(image_folder):
+            os.makedirs(image_folder)
     
     markdown_lines = []
     prev_was_table = False  # 跟踪前一个元素是否是表格
@@ -150,6 +220,13 @@ def convert_docx_to_markdown(docx_path, output_path=None):
                     break
             
             if para is not None:
+                # 提取段落中的图片
+                images_markdown = []
+                if extract_images and image_folder:
+                    images_markdown, image_counter = extract_images_from_paragraph(
+                        para, doc, image_folder, image_counter
+                    )
+                
                 # 获取段落文本，保留原始换行结构
                 text = para.text
                 
@@ -158,6 +235,12 @@ def convert_docx_to_markdown(docx_path, output_path=None):
                 text = text.replace('\r\n', ' ').replace('\n', ' ').replace('\r', ' ')
                 text = ' '.join(text.split())  # 合并多个连续空格为单个空格
                 text = text.strip()
+                
+                # 如果有图片，先添加图片
+                if images_markdown:
+                    for img_md in images_markdown:
+                        markdown_lines.append(img_md)
+                        markdown_lines.append('')  # 图片后空行
                 
                 # 跳过空段落
                 if not text:
